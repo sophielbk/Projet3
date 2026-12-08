@@ -10,7 +10,7 @@ possédant **sa propre base** (aucune base partagée).
 
 | Service   | Port hôte | Base          | Rôle |
 |-----------|-----------|---------------|------|
-| gateway   | **8080**  | —             | Porte d'entrée unique : sert l'UI React, proxifie `/api/*`, journalise chaque appel |
+| gateway   | **8090**  | —             | Porte d'entrée unique : sert l'UI React, proxifie `/api/*`, journalise chaque appel |
 | users     | 3011      | `users.db`    | Passagers, chauffeurs, disponibilité |
 | pricing   | 3012      | `pricing.db`  | Prix fixe par zones |
 | ride      | 3013      | `rides.db`    | **Orchestrateur** du cycle de vie d'une course |
@@ -30,7 +30,7 @@ l'UI React est compilée dans l'image du gateway au `build`).
 docker compose up --build
 ```
 
-Puis ouvrir **http://localhost:8080**.
+Puis ouvrir **http://localhost:8090**.
 
 Pour repartir de bases fraîches :
 
@@ -70,18 +70,18 @@ La cascade visible dans les logs `ride` :
 
 ```bash
 # 1. Créer la course
-curl -s -X POST http://localhost:8080/api/rides \
+curl -s -X POST http://localhost:8090/api/rides \
   -H "content-type: application/json" \
   -d '{"passengerId":"p1","from":"A","to":"B"}'
 
 # 2. Faire avancer le statut (reprendre l'id retourné)
-curl -s -X PATCH http://localhost:8080/api/rides/<id>/status -H "content-type: application/json" -d '{"status":"ACCEPTED"}'
-curl -s -X PATCH http://localhost:8080/api/rides/<id>/status -H "content-type: application/json" -d '{"status":"STARTED"}'
-curl -s -X PATCH http://localhost:8080/api/rides/<id>/status -H "content-type: application/json" -d '{"status":"COMPLETED"}'
+curl -s -X PATCH http://localhost:8090/api/rides/<id>/status -H "content-type: application/json" -d '{"status":"ACCEPTED"}'
+curl -s -X PATCH http://localhost:8090/api/rides/<id>/status -H "content-type: application/json" -d '{"status":"STARTED"}'
+curl -s -X PATCH http://localhost:8090/api/rides/<id>/status -H "content-type: application/json" -d '{"status":"COMPLETED"}'
 
 # 3. Observer
-curl -s http://localhost:8080/api/rides/<id>
-curl -s http://localhost:8080/api/drivers?available=true
+curl -s http://localhost:8090/api/rides/<id>
+curl -s http://localhost:8090/api/drivers?available=true
 ```
 
 ## Cas d'erreur (robustesse de base)
@@ -89,6 +89,7 @@ curl -s http://localhost:8080/api/drivers?available=true
 - Zones inconnues → **422** `unknown_zones`
 - Plus aucun chauffeur disponible → **503** `no_driver_available`
 - Transition illégale (ex. `ASSIGNED → COMPLETED`) → **409** `invalid_transition`
+- Passager ayant déjà une course active → **409** `passenger_has_active_ride`
 - Service aval muet au-delà du délai → **504** `upstream_timeout` (timeout 3 s + 1 retry sur `pricing`/`payment`)
 
 ## Contrats d'API (résumé)
@@ -99,7 +100,7 @@ curl -s http://localhost:8080/api/drivers?available=true
 | users   | `PATCH /drivers/{id}/availability` | `{available}` → chauffeur |
 | pricing | `GET /price?from=A&to=B` | → `{amount}` (cents) |
 | ride    | `POST /rides` | `{passengerId, from, to}` → course `ASSIGNED` |
-| ride    | `GET /rides/{id}` | → course |
+| ride    | `GET /rides` · `GET /rides/{id}` | → liste des courses · une course |
 | ride    | `PATCH /rides/{id}/status` | `{status}` → course |
 | payment | `POST /payments/authorize` | `{rideId, amount}` → `{paymentId, AUTHORIZED}` |
 | payment | `POST /payments/capture` | `{paymentId}` → `{CAPTURED}` |
